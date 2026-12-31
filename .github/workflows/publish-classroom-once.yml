@@ -1,0 +1,29 @@
+name: Publish the classroom copy
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  copy:
+    if: github.repository == 'nthuonglann36-blip/english-insiders-classroom' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Copy the exact published file tree to main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: d7b8890e95c606760705046c7c18ac2dd02daabc
+          EXPECTED_TREE: 495b589508d61ebbaa663d4776c44680cbc478d8
+        run: |
+          set -euo pipefail
+          staging=$(mktemp -d)
+          git -C "$staging" init --quiet
+          git -C "$staging" fetch --quiet --no-tags --depth=1 --no-recurse-submodules https://github.com/nthuonglann36-blip/english-classroom.git "$SOURCE_COMMIT"
+          tree=$(git -C "$staging" rev-parse 'FETCH_HEAD^{tree}')
+          test "$tree" = "$EXPECTED_TREE"
+          target=https://github.com/nthuonglann36-blip/english-insiders-classroom.git
+          git -C "$staging" fetch --quiet --no-tags --depth=1 --no-recurse-submodules "$target" "$GITHUB_SHA"
+          published=$(git -C "$staging" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$tree" -p "$GITHUB_SHA" -m 'Publish the English Classroom website')
+          gh auth setup-git --hostname github.com
+          git -C "$staging" push "$target" "$published:refs/heads/main"
